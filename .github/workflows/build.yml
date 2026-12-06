@@ -1,70 +1,63 @@
-name: Build DeSWeapons
+name: Build DeSWeapons 1.1.0 Paper 26.2
 
 on:
-  push:
-    branches: [main, master]
-    tags: ["v*"]
   workflow_dispatch:
+  push:
+    paths:
+      - "DeSWeapons-Combined-Plugin-Source-Paper262-ModelEngine411.zip"
+      - ".github/workflows/build.yml"
 
 permissions:
-  contents: write
-
-env:
-  ZIP_FILE: DeSWeapons-Combined-Plugin-Source.zip   # change if you rename the zip
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip source
+      - name: Verify source ZIP
         run: |
-          [ -f "$ZIP_FILE" ] || { echo "::error::$ZIP_FILE not found in repo root"; exit 1; }
-          unzip -q "$ZIP_FILE" -d build-src
+          test -f "DeSWeapons-Combined-Plugin-Source-Paper262-ModelEngine411.zip"
 
-      - name: Locate project folder
-        id: proj
+      - name: Extract DeSWeapons source
         run: |
-          POM=$(find build-src -name pom.xml | head -n1)
-          [ -n "$POM" ] || { echo "::error::No pom.xml found inside the zip"; exit 1; }
-          echo "dir=$(dirname "$POM")" >> "$GITHUB_OUTPUT"
+          mkdir -p build-source
+          unzip -q "DeSWeapons-Combined-Plugin-Source-Paper262-ModelEngine411.zip" -d build-source
 
-      - name: Add ModelEngine jar
+      - name: Verify required files
         run: |
-          DIR="${{ steps.proj.outputs.dir }}"
-          mkdir -p "$DIR/libs"
-          if [ -f ModelEngine.jar ]; then
-            cp ModelEngine.jar "$DIR/libs/ModelEngine.jar"
-          fi
-          if [ ! -f "$DIR/libs/ModelEngine.jar" ]; then
-            echo "::error::ModelEngine.jar is missing. Put it in the repo root next to the zip."
-            exit 1
-          fi
+          test -f build-source/plugin/pom.xml
+          test -f build-source/plugin/libs/ModelEngine.jar
+          test -f build-source/plugin/src/main/resources/plugin.yml
 
-      - name: Set up JDK 25
+      - name: Setup Java 25
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
           cache: maven
-          cache-dependency-path: build-src/**/pom.xml
 
-      - name: Build with Maven
-        working-directory: ${{ steps.proj.outputs.dir }}
-        run: mvn -B -DskipTests package
+      - name: Verify Java and Maven
+        run: |
+          java -version
+          mvn -version
 
-      - name: Upload jar
+      - name: Build DeSWeapons
+        run: |
+          mvn -B -f build-source/plugin/pom.xml clean package -DskipTests
+
+      - name: Verify generated JAR
+        run: |
+          test -f build-source/plugin/target/DeSWeapons-1.1.0.jar
+          ls -lh build-source/plugin/target/DeSWeapons-1.1.0.jar
+
+      - name: Upload DeSWeapons JAR
         uses: actions/upload-artifact@v4
         with:
-          name: DeSWeapons
-          path: ${{ steps.proj.outputs.dir }}/target/DeSWeapons-*.jar
+          name: DeSWeapons-Paper-26.2-ModelEngine-4.1.1
+          path: build-source/plugin/target/DeSWeapons-1.1.0.jar
           if-no-files-found: error
-
-      - name: Publish release (on version tags)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: ${{ steps.proj.outputs.dir }}/target/DeSWeapons-*.jar
+          retention-days: 30
